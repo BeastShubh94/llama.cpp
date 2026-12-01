@@ -21,6 +21,7 @@ import { rehypeResolveAttachmentImages } from './plugins/rehype/resolve-attachme
 import { rehypeSvgPre } from './plugins/rehype/svg-pre';
 import { rehypeRestoreTableHtml } from './plugins/rehype/table-html-restorer';
 import { remarkLiteralHtml } from './plugins/remark/literal-html';
+import { protectTablePipes, restoreTablePipes } from './plugins/remark/table-pipe-escapes';
 import { FileTypeText } from '#lib/enums/files.enums.ts';
 import type { DatabaseMessageExtra } from '#lib/types/database.js';
 import type { Root as HastRoot } from 'hast';
@@ -90,7 +91,18 @@ function buildPipeline({
 		.use(rehypeRtlSupport) // Add bidirectional text support
 		.use(rehypeStringify, { allowDangerousHtml: true }); // Convert to HTML string
 
-	return pipeline as MarkdownProcessor;
+	return {
+		parse: (markdown: string) => {
+			const protectedMarkdown = protectTablePipes(markdown);
+			const tree = pipeline.parse(protectedMarkdown.markdown);
+
+			restoreTablePipes(tree, protectedMarkdown.placeholder);
+
+			return tree;
+		},
+		run: (tree: MdastRoot) => pipeline.run(tree),
+		stringify: (tree: HastRoot) => pipeline.stringify(tree)
+	} as MarkdownProcessor;
 }
 
 export function getMarkdownProcessor(options: MarkdownProcessorOptions): MarkdownProcessor {
